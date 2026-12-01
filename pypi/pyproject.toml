@@ -21,8 +21,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yangdw2024/trae-installer-creator"
-Repository = "https://github.com/yangdw2024/trae-installer-creator"
+Homepage = "https://github.com/yangdw2024/ForgePack"
+Repository = "https://github.com/yangdw2024/ForgePack"
 
 [project.scripts]
 forgecc = "trae_installer.cli:main_cc"

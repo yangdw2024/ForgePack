@@ -4,18 +4,31 @@ __pycache__/
 *.pyc
 tests/test_output*/
 tests/test_install*/
-dist_pypi/
-build/
-*.egg-info/
-npm/*.tgz
-
-# Build & release artifacts (publish via GitHub Releases, not Git)
 dist/
 release/
+build/
+dist_pypi/
+*.egg-info/
 *.exe
 *.dll
+*.msi
+*.whl
+*.zip
+*.tgz
+*.res
+src/runtime/setup_stub/
+npm/bin/win32-x64/
+pypi/trae_installer/bin/
+.cargo/config.toml
+
+# Credentials & secrets
 .env
 .env.*
 !.env.example
 *cred*
+*token*
 *secret*
+*.key
+*.pem
+*.p12
+*.pfx

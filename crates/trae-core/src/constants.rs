@@ -6,15 +6,17 @@ pub fn expand_constants(input: &str, app_dir: Option<&str>, app_name: &str) -> S
         return input.to_string();
     }
 
-    let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
+    let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    let pf = std::env::var("ProgramFiles")
+        .unwrap_or_else(|_| format!(r"{}\Program Files", sys_drive));
     let pf32 = std::env::var("ProgramFiles(x86)")
-        .unwrap_or_else(|_| r"C:\Program Files (x86)".to_string());
+        .unwrap_or_else(|_| format!(r"{}\Program Files (x86)", sys_drive));
     let localappdata = std::env::var("LOCALAPPDATA")
         .or_else(|_| std::env::var("USERPROFILE"))
-        .unwrap_or_else(|_| r"C:\Users\Default\AppData\Local".to_string());
+        .unwrap_or_else(|_| format!(r"{}\Users\Default\AppData\Local", sys_drive));
     let userappdata = std::env::var("APPDATA").unwrap_or_else(|_| localappdata.clone());
-    let commonappdata =
-        std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
+    let commonappdata = std::env::var("ProgramData")
+        .unwrap_or_else(|_| format!(r"{}\ProgramData", sys_drive));
     let tmp = std::env::temp_dir().to_string_lossy().into_owned();
     let tmp_trimmed = tmp.trim_end_matches(['\\', '/']).to_string();
 
@@ -66,13 +68,15 @@ pub fn resolve_desktop_dir() -> String {
             .to_string_lossy()
             .into_owned();
     }
-    r"C:\Users\Public\Desktop".to_string()
+    let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    format!(r"{}\Users\Public\Desktop", sys_drive)
 }
 
 pub fn resolve_start_menu_group_dir(app_name: &str) -> String {
+    let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     let appdata = std::env::var("APPDATA")
         .or_else(|_| std::env::var("LOCALAPPDATA"))
-        .unwrap_or_else(|_| r"C:\Users\Default\AppData\Roaming".to_string());
+        .unwrap_or_else(|_| format!(r"{}\Users\Default\AppData\Roaming", sys_drive));
     PathBuf::from(appdata)
         .join("Microsoft")
         .join("Windows")

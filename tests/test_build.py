@@ -13,6 +13,11 @@ from core.script_parser import ScriptParser
 tests_dir = os.path.dirname(os.path.abspath(__file__))
 test_app_dir = os.path.join(tests_dir, 'test_app')
 output_dir = os.path.join(tests_dir, 'test_output')
+os.makedirs(output_dir, exist_ok=True)
+dummy_exe = os.path.join(output_dir, 'TestApp.exe')
+if not os.path.exists(dummy_exe):
+    with open(dummy_exe, 'w', encoding='utf-8') as f:
+        f.write('This is TestApp')
 
 print('=' * 60)
 print('测试 1：脚本解析器')
@@ -29,7 +34,7 @@ OutputDir={output_dir}
 LicenseText=这是测试许可协议。
 
 [Files]
-Source: "{test_app_dir}\\TestApp.exe"; DestDir: "{{app}}"
+Source: "{dummy_exe}"; DestDir: "{{app}}"
 Source: "{test_app_dir}\\readme.txt"; DestDir: "{{app}}"
 Source: "{test_app_dir}\\config.ini"; DestDir: "{{app}}"
 

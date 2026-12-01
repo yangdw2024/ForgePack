@@ -1,3 +1,10 @@
-# Mark legacy Python prototype so GitHub Linguist reflects the native Rust Win32 core
+# Exclude legacy Python v1/v2 scripts, specs, and test fixtures from Rust language statistics
 src/** linguist-vendored
-tests/** linguist-vendored
+build_config/** linguist-vendored
+tests/test_data/** linguist-vendored
+tests/test_app/** linguist-vendored
+tests/*.py linguist-vendored
+examples/** linguist-vendored
+*.iss linguist-vendored
+*.bat linguist-vendored
+*.txt linguist-vendored

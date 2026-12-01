@@ -230,18 +230,14 @@ unsafe extern "system" fn wnd_proc(
             state.white_brush as isize
         }
         WM_COMMAND => {
-            let id = (wparam & 0xFFFF) as usize;
+            let id = wparam & 0xFFFF;
             let code = ((wparam >> 16) & 0xFFFF) as u32;
             handle_command(hwnd, state, id, code);
             0
         }
         WM_APP_PROGRESS => {
             let pmsg = Box::from_raw(lparam as *mut ProgressMsg);
-            let pct = if pmsg.total > 0 {
-                ((pmsg.curr * 100) / pmsg.total) as usize
-            } else {
-                100
-            };
+            let pct = (pmsg.curr * 100).checked_div(pmsg.total).unwrap_or(100);
             SendMessageW(state.progress_bar, PBM_SETPOS, pct, 0);
             set_window_text(state.lbl_status, &format!("正在安装：{}", pmsg.rel_path));
             append_log(state.edit_log, &format!("已解压：{}\r\n", pmsg.rel_path));
@@ -358,6 +354,7 @@ unsafe fn paint_banner(hdc: HDC, state: &WizardState) {
     windows_sys::Win32::Graphics::Gdi::SelectObject(hdc, old_font);
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn create_ctrl(
     parent: HWND,
     class: &str,

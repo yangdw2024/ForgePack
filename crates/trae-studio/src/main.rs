@@ -274,7 +274,7 @@ unsafe extern "system" fn wnd_proc(
             0
         }
         WM_COMMAND => {
-            let id = (wparam & 0xFFFF) as usize;
+            let id = wparam & 0xFFFF;
             handle_command(hwnd, state, id);
             0
         }
@@ -385,6 +385,7 @@ unsafe fn paint_chrome(hdc: HDC, state: &StudioState) {
     SelectObject(hdc, old_font);
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn ctrl(
     parent: HWND,
     class: &str,

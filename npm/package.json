@@ -21,7 +21,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yangdw2024/trae-installer-creator.git"
+    "url": "git+https://github.com/yangdw2024/ForgePack.git"
   },
   "publishConfig": {
     "access": "public"

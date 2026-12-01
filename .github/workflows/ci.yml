@@ -2,21 +2,66 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches:
+      - main
   pull_request:
-    branches: [main, master]
+    branches:
+      - main
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  rust-windows:
-    name: Windows Rust Check, Test & Release Build
+  windows-ci:
+    name: Build, Clippy & E2E Regression (Windows)
     runs-on: windows-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Check workspace
-        run: cargo check --workspace --locked
-      - name: Test workspace
-        run: cargo test --workspace --locked
-      - name: Build release binaries
-        run: cargo build --release --workspace --locked
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable + clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build Workspace Binaries (Debug + Stub for E2E)
+        run: cargo build --workspace
+
+      - name: Run Rust Unit & E2E Stub Regression Tests
+        run: cargo test --workspace -- --nocapture
+
+      - name: Build Release Binaries
+        run: cargo build --release --workspace
+
+      - name: Run CLI E2E Single-File Install & Uninstall Smoke Test
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:RUNNER_TEMP "forgepack_out"
+          $installDir = Join-Path $env:RUNNER_TEMP "forgepack_install"
+          .\target\release\forgecc.exe tests\test_data\test_setup.iss -O $outDir -F ForgePackCISetup
+          $setupExe = Join-Path $outDir "ForgePackCISetup.exe"
+          if (-not (Test-Path $setupExe)) { throw "Missing compiled $setupExe" }
+          Start-Process -FilePath $setupExe -ArgumentList '/SILENT', "/DIR=`"$installDir`"" -Wait
+          if (-not (Test-Path (Join-Path $installDir "hello.txt"))) { throw "hello.txt not extracted" }
+          $uninsExe = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path $uninsExe)) { throw "unins000.exe not generated" }
+          Start-Process -FilePath $uninsExe -ArgumentList '/SILENT' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $installDir) { throw "Install directory was not cleaned by uninstaller" }
+          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Test App") {
+            throw "Uninstall registry entry was not removed"
+          }
+
+      - name: Run Python Legacy Core Syntax & Unit Tests
+        run: |
+          python -m py_compile src/core/script_parser.py src/core/compressor.py src/core/setup_builder.py src/cli/traecc.py
+          python -m unittest discover -s tests -p "test_python*.py"

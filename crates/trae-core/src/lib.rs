@@ -158,7 +158,7 @@ Name: "{group}\MyApp"; Filename: "{app}\main.exe"; Parameters: "--mode=fast"
         let mut compressed = Vec::new();
         let (metas, total_size) = pack_solid_archive(&entries, &dir, &mut compressed).unwrap();
         assert_eq!(metas.len(), 4);
-        assert_eq!(total_size, 20 + 23 + 0 + 20);
+        assert_eq!(total_size, 20 + 23 + 20);
 
         let extract_dir = dir.join("installed");
         let mut progress_calls = 0;
