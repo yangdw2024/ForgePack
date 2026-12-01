@@ -1,0 +1,3 @@
+# Mark legacy Python prototype so GitHub Linguist reflects the native Rust Win32 core
+src/** linguist-vendored
+tests/** linguist-vendored

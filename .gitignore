@@ -8,3 +8,14 @@ dist_pypi/
 build/
 *.egg-info/
 npm/*.tgz
+
+# Build & release artifacts (publish via GitHub Releases, not Git)
+dist/
+release/
+*.exe
+*.dll
+.env
+.env.*
+!.env.example
+*cred*
+*secret*
