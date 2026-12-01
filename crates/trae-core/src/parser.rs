@@ -142,7 +142,20 @@ impl SetupScript {
                 self.setup.uninstall_display_icon
             ));
         }
+        if !self.setup.setup_icon_file.is_empty() {
+            out.push_str(&format!(
+                "SetupIconFile={}\r\n",
+                self.setup.setup_icon_file
+            ));
+        }
         out.push_str(&format!("Compression={}\r\n", self.setup.compression));
+        if self.setup.disk_spanning {
+            out.push_str("DiskSpanning=yes\r\n");
+            out.push_str(&format!("DiskSliceSize={}\r\n", self.setup.disk_slice_size));
+        }
+        if !self.setup.sign_tool.is_empty() {
+            out.push_str(&format!("SignTool={}\r\n", self.setup.sign_tool));
+        }
         out.push_str(&format!("OutputDir={}\r\n", self.setup.output_dir));
         if !self.setup.output_base_filename.is_empty() {
             out.push_str(&format!(
@@ -331,6 +344,7 @@ fn apply_setup_kv(script: &mut SetupScript, key: &str, value: &str) {
         "defaultdirname" => script.setup.default_dir_name = value.to_string(),
         "defaultgroupname" => script.setup.default_group_name = value.to_string(),
         "uninstalldisplayicon" => script.setup.uninstall_display_icon = value.to_string(),
+        "setupiconfile" => script.setup.setup_icon_file = value.to_string(),
         "compression" => script.setup.compression = value.to_string(),
         "outputdir" => script.setup.output_dir = value.to_string(),
         "outputbasefilename" => script.setup.output_base_filename = value.to_string(),
@@ -342,9 +356,38 @@ fn apply_setup_kv(script: &mut SetupScript, key: &str, value: &str) {
                 "yes" | "true" | "1"
             );
         }
+        "diskspanning" => {
+            script.setup.disk_spanning = matches!(
+                value.to_ascii_lowercase().as_str(),
+                "yes" | "true" | "1"
+            );
+        }
+        "diskslicesize" => {
+            if let Some(bytes) = parse_size_bytes(value) {
+                script.setup.disk_slice_size = bytes.max(64 * 1024);
+            }
+        }
+        "signtool" => script.setup.sign_tool = value.to_string(),
         "licensetext" => {
             script.setup.license_text = value.replace("\\r", "").replace("\\n", "\n");
         }
         _ => {}
     }
+}
+
+fn parse_size_bytes(raw: &str) -> Option<u64> {
+    let s = raw.trim().to_ascii_uppercase();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(num) = s.strip_suffix("GB").or_else(|| s.strip_suffix('G')) {
+        return num.trim().parse::<u64>().ok().map(|v| v.saturating_mul(1024 * 1024 * 1024));
+    }
+    if let Some(num) = s.strip_suffix("MB").or_else(|| s.strip_suffix('M')) {
+        return num.trim().parse::<u64>().ok().map(|v| v.saturating_mul(1024 * 1024));
+    }
+    if let Some(num) = s.strip_suffix("KB").or_else(|| s.strip_suffix('K')) {
+        return num.trim().parse::<u64>().ok().map(|v| v.saturating_mul(1024));
+    }
+    s.parse::<u64>().ok()
 }

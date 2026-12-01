@@ -4,8 +4,12 @@ pub mod constants;
 pub mod footer;
 pub mod model;
 pub mod parser;
+pub mod pe_resource;
 
-pub use archive::{extract_solid_archive, pack_solid_archive};
+pub use archive::{
+    extract_solid_archive, extract_solid_archive_with_method, pack_solid_archive,
+    pack_solid_archive_with_method, MultiVolumeReader, VolumeSliceWriter,
+};
 pub use builder::{
     read_installer_payload, read_uninstaller_manifest, write_uninstaller_exe, BuildReport,
     InstallerBuilder,
@@ -15,10 +19,12 @@ pub use footer::{
     extract_pure_stub_bytes, PackageFooter, FOOTER_SIZE, MAGIC_INSTALLER, MAGIC_UNINSTALLER,
 };
 pub use model::{
-    default_license_text, ArchiveFileMeta, FileEntry, IconEntry, InstallerPayloadConfig,
-    RegistryEntry, RunEntry, SetupScript, SetupSection, UninstallManifest,
+    default_license_text, ArchiveFileMeta, CompressionMethod, FileEntry, IconEntry,
+    InstallerPayloadConfig, RegistryEntry, RunEntry, SetupScript, SetupSection, UninstallManifest,
+    VolumeMeta, AUTO_SPAN_PE_LIMIT, DEFAULT_DISK_SLICE_SIZE,
 };
 pub use parser::IssParser;
+pub use pe_resource::{inject_ico_into_pe, inject_uac_manifest_into_pe};
 
 #[cfg(test)]
 mod tests {

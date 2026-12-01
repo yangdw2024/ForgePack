@@ -5,14 +5,24 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+default = ["compress", "pe-inject"]
+compress = ["dep:brotli"]
+pe-inject = ["dep:windows-sys"]
+
 [dependencies]
 anyhow.workspace = true
+brotli = { workspace = true, optional = true }
+brotli-decompressor.workspace = true
 crc32fast.workspace = true
 flate2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dev-dependencies]
 winreg.workspace = true

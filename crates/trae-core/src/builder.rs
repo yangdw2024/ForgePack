@@ -1,12 +1,17 @@
-use crate::archive::pack_solid_archive;
+use crate::archive::{pack_solid_archive_with_method, VolumeSliceWriter};
 use crate::footer::{
     extract_pure_stub_bytes, PackageFooter, MAGIC_INSTALLER, MAGIC_UNINSTALLER,
 };
-use crate::model::{InstallerPayloadConfig, SetupScript, UninstallManifest};
+use crate::model::{
+    CompressionMethod, InstallerPayloadConfig, SetupScript, UninstallManifest, VolumeMeta,
+    AUTO_SPAN_PE_LIMIT, DEFAULT_DISK_SLICE_SIZE,
+};
+use crate::pe_resource::{inject_ico_into_pe, inject_uac_manifest_into_pe};
 use anyhow::{bail, Context, Result};
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone)]
@@ -17,6 +22,8 @@ pub struct BuildReport {
     pub uncompressed_size: u64,
     pub compressed_size: u64,
     pub total_exe_size: u64,
+    pub compression_method: CompressionMethod,
+    pub volumes: Vec<VolumeMeta>,
 }
 
 pub struct InstallerBuilder;
@@ -55,7 +62,7 @@ impl InstallerBuilder {
             }
         }
         bail!(
-            "Could not locate trae-stub.exe. Searched: {:?}",
+            "Could not locate forge-stub.exe. Searched: {:?}",
             candidates
         );
     }
@@ -103,29 +110,64 @@ impl InstallerBuilder {
             .with_context(|| format!("Failed to read stub from {:?}", stub_path))?;
 
         let output_path = Self::resolve_output_path(script, base_dir, explicit_output_path);
-        if let Some(parent) = output_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)?;
-            }
+        let out_dir = output_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."));
+        fs::create_dir_all(&out_dir)?;
+
+        let exe_stem = output_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Setup")
+            .to_string();
+
+        let (compression_method, compression_level) =
+            CompressionMethod::from_iss_str(&script.setup.compression);
+        let slice_size = if script.setup.disk_slice_size >= 64 * 1024 {
+            script.setup.disk_slice_size
+        } else {
+            DEFAULT_DISK_SLICE_SIZE
+        };
+
+        // Write pure stub first and perform optional PE resource updates (Icon & UAC Manifest)
+        // BEFORE appending payload/footer so Win32 BeginUpdateResourceW operates on a clean PE.
+        fs::write(&output_path, &pure_stub)?;
+
+        if !script.setup.setup_icon_file.trim().is_empty() {
+            let raw_ico = Path::new(script.setup.setup_icon_file.trim());
+            let ico_path = if raw_ico.is_absolute() || raw_ico.exists() {
+                raw_ico.to_path_buf()
+            } else {
+                base_dir.join(raw_ico)
+            };
+            inject_ico_into_pe(&output_path, &ico_path)?;
         }
 
-        let unique_tag = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let temp_archive_path = std::env::temp_dir().join(format!(
-            "trae_pkg_{}_{}.zlib",
-            std::process::id(),
-            unique_tag
-        ));
+        if matches!(
+            script.setup.privileges_required.trim().to_ascii_lowercase().as_str(),
+            "admin" | "poweruser" | "highest"
+        ) {
+            inject_uac_manifest_into_pe(&output_path, &script.setup.privileges_required)?;
+        }
 
-        let build_res = (|| -> Result<BuildReport> {
-            let (files_meta, total_uncompressed_size) = {
-                let temp_file = File::create(&temp_archive_path)?;
-                pack_solid_archive(&script.files, base_dir, temp_file)?
-            };
+        let stub_final_len = fs::metadata(&output_path)?.len();
 
-            let archive_size = fs::metadata(&temp_archive_path)?.len();
+        // Mode A: Explicit DiskSpanning=yes -> stream directly into <stem>-1.bin, <stem>-2.bin, ...
+        // (zero temporary archive file, constant ~64 KB RAM, supports 50 GB+ payloads cleanly).
+        if script.setup.disk_spanning {
+            let slice_writer = VolumeSliceWriter::new(out_dir.clone(), exe_stem, slice_size);
+            let (slice_writer, files_meta, total_uncompressed_size) =
+                pack_solid_archive_with_method(
+                    &script.files,
+                    base_dir,
+                    compression_method,
+                    compression_level,
+                    slice_writer,
+                )?;
+            let (volumes, total_compressed_size) = slice_writer.finish()?;
+
             let payload_config = InstallerPayloadConfig {
                 setup: script.setup.clone(),
                 icons: script.icons.clone(),
@@ -133,25 +175,143 @@ impl InstallerBuilder {
                 run: script.run.clone(),
                 files_meta: files_meta.clone(),
                 total_uncompressed_size,
+                compression_method,
+                volumes: volumes.clone(),
             };
             let config_json = serde_json::to_vec(&payload_config)?;
-
-            let config_offset = pure_stub.len() as u64;
-            let config_size = config_json.len() as u64;
-            let footer =
-                PackageFooter::new(config_offset, config_size, archive_size, MAGIC_INSTALLER);
+            let footer = PackageFooter::new(
+                stub_final_len,
+                config_json.len() as u64,
+                0,
+                MAGIC_INSTALLER,
+            );
 
             {
-                let mut out_file = BufWriter::new(File::create(&output_path)?);
-                out_file.write_all(&pure_stub)?;
+                let mut out_file = BufWriter::new(OpenOptions::new().append(true).open(&output_path)?);
                 out_file.write_all(&config_json)?;
+                out_file.write_all(&footer.to_bytes())?;
+                out_file.flush()?;
+            }
 
+            run_sign_tool_if_configured(&script.setup.sign_tool, &output_path)?;
+            let total_exe_size = fs::metadata(&output_path)?.len();
+            return Ok(BuildReport {
+                output_path,
+                stub_path,
+                file_count: files_meta.len(),
+                uncompressed_size: total_uncompressed_size,
+                compressed_size: total_compressed_size,
+                total_exe_size,
+                compression_method,
+                volumes,
+            });
+        }
+
+        // Mode B: Default single-file mode, with automatic safety promotion to multi-volume
+        // spanning if compressed payload exceeds AUTO_SPAN_PE_LIMIT (1.5 GiB).
+        let unique_tag = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let temp_archive_path = std::env::temp_dir().join(format!(
+            "forgepack_pkg_{}_{}.stream",
+            std::process::id(),
+            unique_tag
+        ));
+
+        let build_res = (|| -> Result<BuildReport> {
+            let (files_meta, total_uncompressed_size) = {
+                let temp_file = File::create(&temp_archive_path)?;
+                let (_f, metas, total) = pack_solid_archive_with_method(
+                    &script.files,
+                    base_dir,
+                    compression_method,
+                    compression_level,
+                    temp_file,
+                )?;
+                (metas, total)
+            };
+
+            let archive_size = fs::metadata(&temp_archive_path)?.len();
+
+            if archive_size > AUTO_SPAN_PE_LIMIT {
+                // Auto-promote to multi-volume spanning to prevent exceeding Windows 2GB/4GB PE limit
+                let mut slice_writer =
+                    VolumeSliceWriter::new(out_dir.clone(), exe_stem, slice_size);
+                {
+                    let mut src = File::open(&temp_archive_path)?;
+                    io::copy(&mut src, &mut slice_writer)?;
+                }
+                let (volumes, total_compressed_size) = slice_writer.finish()?;
+
+                let payload_config = InstallerPayloadConfig {
+                    setup: script.setup.clone(),
+                    icons: script.icons.clone(),
+                    registry: script.registry.clone(),
+                    run: script.run.clone(),
+                    files_meta: files_meta.clone(),
+                    total_uncompressed_size,
+                    compression_method,
+                    volumes: volumes.clone(),
+                };
+                let config_json = serde_json::to_vec(&payload_config)?;
+                let footer = PackageFooter::new(
+                    stub_final_len,
+                    config_json.len() as u64,
+                    0,
+                    MAGIC_INSTALLER,
+                );
+                {
+                    let mut out_file =
+                        BufWriter::new(OpenOptions::new().append(true).open(&output_path)?);
+                    out_file.write_all(&config_json)?;
+                    out_file.write_all(&footer.to_bytes())?;
+                    out_file.flush()?;
+                }
+                run_sign_tool_if_configured(&script.setup.sign_tool, &output_path)?;
+                let total_exe_size = fs::metadata(&output_path)?.len();
+                return Ok(BuildReport {
+                    output_path,
+                    stub_path,
+                    file_count: files_meta.len(),
+                    uncompressed_size: total_uncompressed_size,
+                    compressed_size: total_compressed_size,
+                    total_exe_size,
+                    compression_method,
+                    volumes,
+                });
+            }
+
+            // Standard single-file PE overlay
+            let payload_config = InstallerPayloadConfig {
+                setup: script.setup.clone(),
+                icons: script.icons.clone(),
+                registry: script.registry.clone(),
+                run: script.run.clone(),
+                files_meta: files_meta.clone(),
+                total_uncompressed_size,
+                compression_method,
+                volumes: Vec::new(),
+            };
+            let config_json = serde_json::to_vec(&payload_config)?;
+            let footer = PackageFooter::new(
+                stub_final_len,
+                config_json.len() as u64,
+                archive_size,
+                MAGIC_INSTALLER,
+            );
+
+            {
+                let mut out_file =
+                    BufWriter::new(OpenOptions::new().append(true).open(&output_path)?);
+                out_file.write_all(&config_json)?;
                 let mut temp_read = File::open(&temp_archive_path)?;
                 io::copy(&mut temp_read, &mut out_file)?;
                 out_file.write_all(&footer.to_bytes())?;
                 out_file.flush()?;
             }
 
+            run_sign_tool_if_configured(&script.setup.sign_tool, &output_path)?;
             let total_exe_size = fs::metadata(&output_path)?.len();
             Ok(BuildReport {
                 output_path,
@@ -160,6 +320,8 @@ impl InstallerBuilder {
                 uncompressed_size: total_uncompressed_size,
                 compressed_size: archive_size,
                 total_exe_size,
+                compression_method,
+                volumes: Vec::new(),
             })
         })();
 
@@ -168,10 +330,33 @@ impl InstallerBuilder {
     }
 }
 
+fn run_sign_tool_if_configured(sign_tool: &str, exe_path: &Path) -> Result<()> {
+    let trimmed = sign_tool.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let quoted_exe = format!("\"{}\"", exe_path.display());
+    let cmd_line = if trimmed.contains("$f") {
+        trimmed.replace("$f", &quoted_exe)
+    } else {
+        format!("{} {}", trimmed, quoted_exe)
+    };
+
+    #[cfg(windows)]
+    let status = Command::new("cmd.exe").args(["/C", &cmd_line]).status()?;
+    #[cfg(not(windows))]
+    let status = Command::new("sh").args(["-c", &cmd_line]).status()?;
+
+    if !status.success() {
+        bail!("SignTool command failed with exit status {:?}: {}", status, cmd_line);
+    }
+    Ok(())
+}
+
 pub fn read_installer_payload(exe_path: &Path) -> Result<(PackageFooter, InstallerPayloadConfig)> {
     let mut file = File::open(exe_path)?;
     let Some(footer) = PackageFooter::read_from_file(&mut file)? else {
-        bail!("Executable {:?} does not contain a Trae package footer", exe_path);
+        bail!("Executable {:?} does not contain a ForgePack package footer", exe_path);
     };
     if !footer.is_installer() {
         bail!("Executable {:?} is not an installer package", exe_path);
@@ -187,7 +372,7 @@ pub fn read_installer_payload(exe_path: &Path) -> Result<(PackageFooter, Install
 pub fn read_uninstaller_manifest(exe_path: &Path) -> Result<(PackageFooter, UninstallManifest)> {
     let mut file = File::open(exe_path)?;
     let Some(footer) = PackageFooter::read_from_file(&mut file)? else {
-        bail!("Executable {:?} does not contain a Trae uninstaller footer", exe_path);
+        bail!("Executable {:?} does not contain a ForgePack uninstaller footer", exe_path);
     };
     if !footer.is_uninstaller() {
         bail!("Executable {:?} is not an uninstaller package", exe_path);

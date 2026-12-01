@@ -286,17 +286,26 @@ unsafe extern "system" fn wnd_proc(
                 state.lbl_status,
                 &format!("构建成功：{}", report.output_path.display()),
             );
+            let vol_info = if report.volumes.is_empty() {
+                "单文件自解压模式".to_string()
+            } else {
+                format!("多卷分片模式（共 {} 个 .bin 卷，支持数十 GB）", report.volumes.len())
+            };
             msg_box(
                 hwnd,
                 "生成成功",
                 &format!(
-                    "已生成独立单文件安装包！\n\n\
+                    "安装包构建完成！\n\n\
                      输出路径：{}\n\
+                     封装模式：{}\n\
+                     压缩算法：{:?}\n\
                      打包文件数：{}\n\
                      原始体积：{:.2} MB\n\
                      压缩后载荷：{:.2} MB\n\
-                     最终单文件 EXE 大小：{:.2} MB",
+                     引导 EXE 大小：{:.2} MB",
                     report.output_path.display(),
+                    vol_info,
+                    report.compression_method,
                     report.file_count,
                     report.uncompressed_size as f64 / (1024.0 * 1024.0),
                     report.compressed_size as f64 / (1024.0 * 1024.0),

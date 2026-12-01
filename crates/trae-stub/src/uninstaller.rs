@@ -1,14 +1,15 @@
-use crate::win32_util::msg_box;
+use crate::win32_util::{msg_box, to_wide};
 use anyhow::Result;
 use std::fs::{self, OpenOptions};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::ptr::null_mut;
+use std::process::{Command, Stdio};
+use std::ptr::{null, null_mut};
 use std::thread;
 use std::time::Duration;
 use trae_core::{read_uninstaller_manifest, resolve_start_menu_group_dir};
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
+use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO,
 };
@@ -31,7 +32,7 @@ pub fn run_stage1(self_exe: &Path, silent: bool) -> Result<()> {
     }
 
     let temp_unins = std::env::temp_dir().join(format!(
-        "trae_unins_{}.exe",
+        "forge_unins_{}.exe",
         std::process::id()
     ));
     fs::copy(self_exe, &temp_unins)?;
@@ -39,7 +40,11 @@ pub fn run_stage1(self_exe: &Path, silent: bool) -> Result<()> {
     let mut cmd = Command::new(&temp_unins);
     cmd.arg("--unins-stage2")
         .arg(&manifest.install_dir)
-        .arg(self_exe);
+        .arg(self_exe)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
     if silent {
         cmd.arg("--silent");
     }
@@ -48,15 +53,15 @@ pub fn run_stage1(self_exe: &Path, silent: bool) -> Result<()> {
 }
 
 pub fn run_stage2(install_dir: &Path, orig_unins_exe: &Path, silent: bool) -> Result<()> {
-    // Wait up to 4 seconds until Stage 1 exits and unlocks orig_unins_exe
-    for _ in 0..80 {
+    // Poll every 10 ms (up to 4 seconds) until Stage 1 exits and unlocks orig_unins_exe
+    for _ in 0..400 {
         if !orig_unins_exe.exists() {
             break;
         }
         if OpenOptions::new().write(true).open(orig_unins_exe).is_ok() {
             break;
         }
-        thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(10));
     }
 
     let manifest_opt = if orig_unins_exe.is_file() {
@@ -88,11 +93,11 @@ pub fn run_stage2(install_dir: &Path, orig_unins_exe: &Path, silent: bool) -> Re
     }
 
     if orig_unins_exe.is_file() {
-        for _ in 0..20 {
+        for _ in 0..100 {
             if fs::remove_file(orig_unins_exe).is_ok() {
                 break;
             }
-            thread::sleep(Duration::from_millis(50));
+            thread::sleep(Duration::from_millis(10));
         }
     }
 
@@ -112,15 +117,23 @@ pub fn run_stage2(install_dir: &Path, orig_unins_exe: &Path, silent: bool) -> Re
         msg_box(null_mut(), &title, &done_msg, MB_OK | MB_ICONINFORMATION);
     }
 
-    // Schedule detached self-deletion of the temporary uninstaller executable
+    // Instant detached self-deletion of the temporary uninstaller executable
+    // with MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT) as OS-level fallback.
     if let Ok(self_temp) = std::env::current_exe() {
+        let w_self = to_wide(&self_temp.to_string_lossy());
+        unsafe {
+            MoveFileExW(w_self.as_ptr(), null(), MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
         let cmd_str = format!(
-            "ping 127.0.0.1 -n 2 > NUL & del /F /Q \"{}\"",
+            "for /L %i in (1,1,30) do @(del /F /Q \"{}\" 2>nul && exit /b 0)",
             self_temp.display()
         );
         let _ = Command::new("cmd.exe")
             .args(["/C", &cmd_str])
-            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
             .spawn();
     }
 

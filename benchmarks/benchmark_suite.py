@@ -181,6 +181,8 @@ def wait_dir_gone(path: Path, timeout_s: float = 15.0) -> float:
 def run_forgepack_bench(
     forgecc: Path,
     stub_exe: Path | None,
+    compression: str,
+    label: str,
     tier: str,
     payload_dir: Path,
     expected_files: int,
@@ -188,7 +190,7 @@ def run_forgepack_bench(
     work_dir: Path,
 ) -> dict[str, Any]:
     work_dir.mkdir(parents=True, exist_ok=True)
-    app_name = f"BenchFP_{tier}_{os.getpid()}"
+    app_name = f"BenchFP_{compression}_{tier}_{os.getpid()}"
     out_dir = work_dir / "out"
     install_dir = work_dir / "installed"
     iss_path = work_dir / "bench.iss"
@@ -200,6 +202,7 @@ def run_forgepack_bench(
         f"DefaultDirName={{localappdata}}\\{app_name}\n"
         f"OutputDir={out_dir}\n"
         f"OutputBaseFilename=SetupForgePack\n"
+        f"Compression={compression}\n"
         f"PrivilegesRequired=lowest\n\n"
         f"[Files]\n"
         f'Source: "{payload_dir}"; DestDir: "{{app}}"\n'
@@ -242,7 +245,7 @@ def run_forgepack_bench(
     clean_uninstall = (u_proc.returncode == 0) and (wait_ms >= 0.0) and (not install_dir.exists())
 
     return {
-        "tool": "ForgePack v3.0 (zlib solid)",
+        "tool": label,
         "build_ms": round(build_ms, 2),
         "output_bytes": exe_size,
         "ratio_pct": round((exe_size / expected_bytes) * 100.0, 2) if expected_bytes else 0.0,
@@ -440,11 +443,26 @@ def main() -> int:
                 run_forgepack_bench(
                     forgecc,
                     stub_exe,
+                    "zlib/9",
+                    "ForgePack v3.1 (zlib/9 solid)",
                     tier,
                     payload_dir,
                     file_cnt,
                     raw_bytes,
-                    tmp / f"fp_{tier}",
+                    tmp / f"fp_zlib_{tier}",
+                )
+            )
+            results.append(
+                run_forgepack_bench(
+                    forgecc,
+                    stub_exe,
+                    "brotli",
+                    "ForgePack v3.1 (brotli solid)",
+                    tier,
+                    payload_dir,
+                    file_cnt,
+                    raw_bytes,
+                    tmp / f"fp_brotli_{tier}",
                 )
             )
             if iscc:

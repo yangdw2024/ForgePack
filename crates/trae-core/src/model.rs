@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_DISK_SLICE_SIZE: u64 = 1_500_000_000; // 1.5 GB (safely below Windows 2GB/4GB PE limit)
+pub const AUTO_SPAN_PE_LIMIT: u64 = 1_610_612_736; // 1.5 GiB automatic safety threshold for single-file EXE
+
 pub fn default_license_text() -> String {
     concat!(
         "最终用户许可协议\n",
@@ -22,6 +25,56 @@ pub fn default_license_text() -> String {
     .to_string()
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CompressionMethod {
+    Store,
+    #[default]
+    Zlib,
+    Brotli,
+}
+
+impl CompressionMethod {
+    /// Parse an Inno Setup / ForgePack `Compression=` directive into `(CompressionMethod, level)`.
+    pub fn from_iss_str(spec: &str) -> (Self, u32) {
+        let lower = spec.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            return (Self::Zlib, 6);
+        }
+        let mut parts = lower.splitn(2, '/');
+        let algo = parts.next().unwrap_or("zlib").trim();
+        let opt = parts.next().unwrap_or("").trim();
+
+        match algo {
+            "none" | "store" => (Self::Store, 0),
+            "brotli" | "lzma" | "lzma2" | "ultra" => {
+                let q = match opt {
+                    "fast" | "min" => 4,
+                    "max" | "ultra" | "ultra64" => 9,
+                    "" => {
+                        if algo == "ultra" {
+                            9
+                        } else {
+                            6
+                        }
+                    }
+                    num => num.parse::<u32>().unwrap_or(6).clamp(1, 11),
+                };
+                (Self::Brotli, q)
+            }
+            _ => {
+                let lvl = match opt {
+                    "fast" | "min" => 1,
+                    "max" | "best" => 9,
+                    "" => 6,
+                    num => num.parse::<u32>().unwrap_or(6).clamp(1, 9),
+                };
+                (Self::Zlib, lvl)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SetupSection {
@@ -32,6 +85,7 @@ pub struct SetupSection {
     pub default_dir_name: String,
     pub default_group_name: String,
     pub uninstall_display_icon: String,
+    pub setup_icon_file: String,
     pub compression: String,
     pub output_dir: String,
     pub output_base_filename: String,
@@ -39,6 +93,9 @@ pub struct SetupSection {
     pub privileges_required: String,
     pub wizard_style: String,
     pub solid_compression: bool,
+    pub disk_spanning: bool,
+    pub disk_slice_size: u64,
+    pub sign_tool: String,
 }
 
 impl Default for SetupSection {
@@ -51,6 +108,7 @@ impl Default for SetupSection {
             default_dir_name: r"{autopf}\我的程序".to_string(),
             default_group_name: "我的程序".to_string(),
             uninstall_display_icon: r"{app}\MyProg.exe".to_string(),
+            setup_icon_file: String::new(),
             compression: "zlib".to_string(),
             output_dir: ".".to_string(),
             output_base_filename: String::new(),
@@ -58,6 +116,9 @@ impl Default for SetupSection {
             privileges_required: "lowest".to_string(),
             wizard_style: "modern".to_string(),
             solid_compression: true,
+            disk_spanning: false,
+            disk_slice_size: DEFAULT_DISK_SLICE_SIZE,
+            sign_tool: String::new(),
         }
     }
 }
@@ -120,6 +181,13 @@ pub struct ArchiveFileMeta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct VolumeMeta {
+    pub filename: String,
+    pub size: u64,
+    pub crc32: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct InstallerPayloadConfig {
     pub setup: SetupSection,
     pub icons: Vec<IconEntry>,
@@ -127,6 +195,10 @@ pub struct InstallerPayloadConfig {
     pub run: Vec<RunEntry>,
     pub files_meta: Vec<ArchiveFileMeta>,
     pub total_uncompressed_size: u64,
+    #[serde(default)]
+    pub compression_method: CompressionMethod,
+    #[serde(default)]
+    pub volumes: Vec<VolumeMeta>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

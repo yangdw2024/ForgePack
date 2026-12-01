@@ -4,8 +4,9 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use trae_core::{
-    expand_constants, extract_solid_archive, resolve_desktop_dir, resolve_start_menu_group_dir,
-    write_uninstaller_exe, IconEntry, InstallerPayloadConfig, PackageFooter, UninstallManifest,
+    expand_constants, extract_solid_archive_with_method, resolve_desktop_dir,
+    resolve_start_menu_group_dir, write_uninstaller_exe, IconEntry, InstallerPayloadConfig,
+    MultiVolumeReader, PackageFooter, UninstallManifest,
 };
 use winreg::enums::{HKEY_CURRENT_USER, KEY_WRITE};
 use winreg::RegKey;
@@ -31,14 +32,31 @@ pub fn perform_installation<F>(
 where
     F: FnMut(usize, usize, &str),
 {
-    let mut exe_file = File::open(self_exe)?;
-    exe_file.seek(SeekFrom::Start(footer.archive_offset()))?;
-    let archive_reader = exe_file.take(footer.archive_size);
-
-    let installed_files =
-        extract_solid_archive(archive_reader, &config.files_meta, install_dir, |c, t, n| {
-            on_progress(c, t, n);
-        })?;
+    let installed_files = if config.volumes.is_empty() {
+        let mut exe_file = File::open(self_exe)?;
+        exe_file.seek(SeekFrom::Start(footer.archive_offset()))?;
+        let archive_reader = exe_file.take(footer.archive_size);
+        extract_solid_archive_with_method(
+            archive_reader,
+            config.compression_method,
+            &config.files_meta,
+            install_dir,
+            |c, t, n| on_progress(c, t, n),
+        )?
+    } else {
+        let exe_dir = self_exe
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let volume_reader = MultiVolumeReader::new(exe_dir, config.volumes.clone());
+        extract_solid_archive_with_method(
+            volume_reader,
+            config.compression_method,
+            &config.files_meta,
+            install_dir,
+            |c, t, n| on_progress(c, t, n),
+        )?
+    };
 
     let install_dir_str = install_dir.to_string_lossy().into_owned();
     let app_name = &config.setup.app_name;
