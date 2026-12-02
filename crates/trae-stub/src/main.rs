@@ -24,7 +24,7 @@ fn main() {
     if let Err(err) = run() {
         msg_box(
             null_mut(),
-            "Trae Installer 运行错误",
+            "ForgePack 运行错误",
             &format!("{:#}", err),
             MB_OK | MB_ICONERROR,
         );
@@ -56,7 +56,7 @@ fn run() -> Result<()> {
         if !silent {
             msg_box(
                 null_mut(),
-                "ForgePack Native Setup Stub v3.0",
+                "ForgePack Native Setup Stub v3.1",
                 "这是一个纯净的 ForgePack 原生安装包运行时底座（Native Stub）。\n请使用 forgecc 或 forge-studio 将其打包为单文件安装程序。",
                 MB_OK | MB_ICONINFORMATION,
             );

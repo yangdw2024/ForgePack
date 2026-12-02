@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forgepack"
-version = "3.0.0"
-description = "ForgePack - Native Rust single-file Windows installer builder compatible with Inno Setup (.iss) scripts"
+version = "3.1.0"
+description = "ForgePack - Fast native Rust Windows installer builder (.iss compatible) for ultra-small single-file & multi-10GB spanning packages"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.8"

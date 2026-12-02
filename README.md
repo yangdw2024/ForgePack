@@ -1,4 +1,4 @@
-# ForgePack v3.1
+# ForgePack v3.1.0
 
 A fast, native Rust Windows installer builder compatible with Inno Setup (`.iss`) scripts — supporting both **ultra-small single-file `.exe` installers** and **constant-RAM multi-volume spanning (`DiskSpanning=yes`) for tens of GBs of data**.
 
@@ -28,12 +28,49 @@ MySetup.exe /SILENT /DIR="C:\MyApp"
 C:\MyApp\unins000.exe /SILENT
 ```
 
-## Benchmarks
+## Benchmarks (Real Windows x64 Head-to-Head vs Inno Setup 7)
 
-Run the reproducible local benchmark suite comparing ForgePack against Inno Setup and PyInstaller:
+All numbers below were measured end-to-end on Windows 11 x64 (`forgecc.exe` v3.1 vs Inno Setup 7 `ISCC.exe`): build time, total package bytes, silent install (`/SILENT` / `/VERYSILENT`), full file-count & byte-count verification, and silent self-deleting uninstallation.
+
+### Single-File Packaging (`16 B` to `500 MiB`)
+
+| Tier (Payload) | Tool / Compression | Build Time | Total Output Size | Silent Install | Uninstall |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| **Tier 0** (`1 file, 16 B`) | **ForgePack `brotli`** | **5.5 ms** | **714,586 B** (~0.68 MiB) | **70.6 ms** | **99.7 ms** |
+| | Inno Setup 7 `lzma2` | 389.8 ms | 2,089,156 B (~1.99 MiB) | 355.1 ms | 781.5 ms |
+| **Tier 1** (`10 files, 1.02 MiB`) | **ForgePack `brotli`** | **15.5 ms** | **1,501,803 B** | **109.2 ms** | **112.0 ms** |
+| | Inno Setup 7 `lzma2` | 506.1 ms | 2,877,271 B | 435.8 ms | 793.6 ms |
+| **Tier 2** (`200 files, 14.84 MiB`) | **ForgePack `brotli`** | **96.1 ms** | **5,850,521 B** | **191.5 ms** | **142.3 ms** |
+| | Inno Setup 7 `lzma2` | 778.2 ms | 7,220,276 B | 604.7 ms | 727.9 ms |
+| **Tier 3** (`1,000 × 1 KB`) | **ForgePack `zlib/9`** | **32.8 ms** | 792,946 B | 241.5 ms | 173.7 ms |
+| | **ForgePack `brotli`** | 43.5 ms | **788,271 B** | **230.9 ms** | **157.2 ms** |
+| | Inno Setup 7 `lzma2` | 517.6 ms | 2,129,941 B | 874.1 ms | 806.2 ms |
+| **Tier 4** (`25 files, 500.0 MiB`) | **ForgePack `brotli/4`** | **2.51 s** | **200.69 MiB** | 8.80 s | 7.64 s |
+| *(300 MiB JSONL + 200 MiB bin)* | **ForgePack `zlib/6`** | **6.61 s** | 201.74 MiB | **6.89 s** | 7.46 s |
+| | Inno Setup 7 `lzma2/fast` | 11.06 s | 202.05 MiB | 10.77 s | **1.36 s** |
+| | Inno Setup 7 `zip/6` | 8.83 s | 203.09 MiB | 12.03 s | **1.23 s** |
+
+### Multi-Volume Spanning (`5.0 GiB`, Exceeding 4 GB PE Limit)
+
+Payload: 10 × 512 MiB files (`5,368,709,120` bytes = 1.5 GiB text corpus + 3.5 GiB high-entropy `.safetensors` weights), `DiskSpanning=yes` with `1.5 GB` slice limit:
+
+| Tool / Config | Build Time | Total Output Size (Slices) | Silent Install | Uninstall |
+| :--- | ---: | ---: | ---: | ---: |
+| **ForgePack `store + 1.5G span`** | **407.57 s** | **5.00 GiB** (4 vols) | **519.93 s** | **160.0 ms** |
+| Inno Setup 7 `none + 1.5G span` | 515.24 s | 5.00 GiB (4 vols) | 663.15 s | 953.0 ms |
+| **ForgePack `zlib/1 + 1.5G span`** | **577.41 s** | 3.51 GiB (3 vols) | **483.93 s** | **224.2 ms** |
+| Inno Setup 7 `zip/1 + 1.5G span` | 590.13 s | **3.51 GiB** (3 vols) | 576.18 s | 1,396.2 ms |
+
+*Notes*: Single-file `store` on 500 MiB is currently slower to build (`17.09 s`) than `zlib/6` / `brotli/4` because unspanning single-file builds stage via `%TEMP%`, and 500 MiB uninstall cleanup varied (`~7.1–7.6 s`) under NTFS/Defender handle pressure; multi-volume builds stream directly to slices with ~64 KB RAM.
+
+Run the reproducible local benchmark suite yourself:
 
 ```bash
+# Tiers 0-3 (small/medium + PyInstaller baseline)
 python benchmarks/benchmark_suite.py
+
+# Tiers 4-5 (500 MiB single-file & 5.0 GiB multi-volume; requires >= 20 GB free disk)
+python benchmarks/benchmark_suite.py --large --work-dir <path-with-20GB-free>
 ```
 
 ## Architecture
