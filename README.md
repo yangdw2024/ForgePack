@@ -1,5 +1,7 @@
 # ForgePack v3.1.0
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24932715.svg)](https://doi.org/10.5281/zenodo.24932715)
+
 A fast, native Rust Windows installer builder compatible with Inno Setup (`.iss`) scripts — supporting both **ultra-small single-file `.exe` installers** and **constant-RAM multi-volume spanning (`DiskSpanning=yes`) for tens of GBs of data**.
 
 ## Features
