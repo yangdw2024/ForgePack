@@ -5,6 +5,9 @@ pub mod footer;
 pub mod model;
 pub mod parser;
 pub mod pe_resource;
+pub mod theme;
+#[cfg(all(windows, feature = "win32-ui"))]
+pub mod win32_ui;
 
 pub use archive::{
     extract_solid_archive, extract_solid_archive_with_method, pack_solid_archive,
@@ -25,6 +28,9 @@ pub use model::{
 };
 pub use parser::IssParser;
 pub use pe_resource::{inject_ico_into_pe, inject_uac_manifest_into_pe};
+pub use theme::{
+    AppearanceConfig, Rgb, ThemePalette, UiAccentChoice, UiFontPreset, UiFontScale, UiThemePreset,
+};
 
 #[cfg(test)]
 mod tests {
@@ -268,5 +274,30 @@ Name: "{group}\MyApp"; Filename: "{app}\main.exe"; Parameters: "--mode=fast"
         assert_eq!(extract_pure_stub_bytes(&unins_exe).unwrap(), b"FAKE_NATIVE_WIN32_STUB_PE");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_theme_presets_and_iss_appearance_round_trip() {
+        for preset in UiThemePreset::ALL {
+            assert_eq!(UiThemePreset::from_key(preset.key()), Some(preset));
+        }
+        for accent in UiAccentChoice::ALL {
+            assert_eq!(UiAccentChoice::from_key(accent.key()), Some(accent));
+        }
+        for font in UiFontPreset::ALL {
+            assert_eq!(UiFontPreset::from_key(font.key()), Some(font));
+        }
+
+        let iss = "[Setup]\nAppName=StyledApp\nSetupTheme=tokyo-night\nSetupAccent=emerald\nSetupFont=scientific-arial\n";
+        let parsed = IssParser::parse_str(iss).unwrap();
+        assert_eq!(parsed.setup.setup_theme, "tokyo-night");
+        assert_eq!(parsed.setup.setup_accent, "emerald");
+        assert_eq!(parsed.setup.setup_font, "scientific-arial");
+
+        let regen = parsed.to_iss_string();
+        let reparsed = IssParser::parse_str(&regen).unwrap();
+        assert_eq!(reparsed.setup.setup_theme, "tokyo-night");
+        assert_eq!(reparsed.setup.setup_accent, "emerald");
+        assert_eq!(reparsed.setup.setup_font, "scientific-arial");
     }
 }

@@ -12,6 +12,6 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 serde_json.workspace = true
-trae-core = { path = "../trae-core", default-features = false }
+trae-core = { path = "../trae-core", default-features = false, features = ["win32-ui"] }
 windows-sys.workspace = true
 winreg.workspace = true

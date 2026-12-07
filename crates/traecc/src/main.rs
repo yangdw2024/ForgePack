@@ -46,6 +46,18 @@ struct Cli {
     #[arg(long = "sign-tool")]
     sign_tool: Option<String>,
 
+    /// Wizard UI theme preset (e.g. linear-charcoal, apple-light, catppuccin-mocha, nord-frost)
+    #[arg(long = "theme")]
+    theme: Option<String>,
+
+    /// Wizard accent color preset (default, indigo, ocean, emerald, rose, amber, violet)
+    #[arg(long = "accent")]
+    accent: Option<String>,
+
+    /// Wizard font preset (modern-yahei, fluent-segoe, scientific-arial, dengxian, humanist-kai, editorial-serif, geek-mono)
+    #[arg(long = "font")]
+    font: Option<String>,
+
     /// Quiet mode
     #[arg(short = 'Q', long = "quiet")]
     quiet: bool,
@@ -119,6 +131,15 @@ fn run(cli: Cli) -> Result<()> {
     }
     if let Some(ref sign) = cli.sign_tool {
         script.setup.sign_tool = sign.clone();
+    }
+    if let Some(ref theme) = cli.theme {
+        script.setup.setup_theme = theme.clone();
+    }
+    if let Some(ref accent) = cli.accent {
+        script.setup.setup_accent = accent.clone();
+    }
+    if let Some(ref font) = cli.font {
+        script.setup.setup_font = font.clone();
     }
 
     let report = InstallerBuilder::build(&script, &base_dir, None, cli.stub.as_deref())?;

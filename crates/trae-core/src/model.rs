@@ -96,6 +96,9 @@ pub struct SetupSection {
     pub disk_spanning: bool,
     pub disk_slice_size: u64,
     pub sign_tool: String,
+    pub setup_theme: String,
+    pub setup_accent: String,
+    pub setup_font: String,
 }
 
 impl Default for SetupSection {
@@ -119,6 +122,9 @@ impl Default for SetupSection {
             disk_spanning: false,
             disk_slice_size: DEFAULT_DISK_SLICE_SIZE,
             sign_tool: String::new(),
+            setup_theme: String::new(),
+            setup_accent: String::new(),
+            setup_font: String::new(),
         }
     }
 }

@@ -9,6 +9,7 @@ license.workspace = true
 default = ["compress", "pe-inject"]
 compress = ["dep:brotli"]
 pe-inject = ["dep:windows-sys"]
+win32-ui = ["dep:windows-sys"]
 
 [dependencies]
 anyhow.workspace = true

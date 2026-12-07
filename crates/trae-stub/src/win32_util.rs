@@ -5,11 +5,6 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::{HWND, MAX_PATH};
-use windows_sys::Win32::Graphics::Gdi::{
-    CreateFontW, GetDC, GetDeviceCaps, ReleaseDC, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
-    DEFAULT_CHARSET, DEFAULT_PITCH, FF_DONTCARE, FW_BOLD, FW_NORMAL, HFONT, LOGPIXELSY,
-    OUT_DEFAULT_PRECIS,
-};
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows_sys::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
@@ -55,38 +50,6 @@ pub fn msg_box(hwnd: HWND, title: &str, text: &str, flags: u32) -> i32 {
     let w_title = to_wide(title);
     let w_text = to_wide(text);
     unsafe { MessageBoxW(hwnd, w_text.as_ptr(), w_title.as_ptr(), flags) }
-}
-
-pub fn create_ui_font(pt_size: i32, bold: bool) -> HFONT {
-    unsafe {
-        let hdc = GetDC(null_mut());
-        let dpi = if hdc.is_null() {
-            96
-        } else {
-            let y = GetDeviceCaps(hdc, LOGPIXELSY as i32);
-            ReleaseDC(null_mut(), hdc);
-            if y > 0 { y } else { 96 }
-        };
-        let height = -(pt_size * dpi / 72);
-        let weight = if bold { FW_BOLD } else { FW_NORMAL };
-        let face = to_wide("Microsoft YaHei UI");
-        CreateFontW(
-            height,
-            0,
-            0,
-            0,
-            weight as i32,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            OUT_DEFAULT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32,
-            CLEARTYPE_QUALITY as u32,
-            (DEFAULT_PITCH | FF_DONTCARE) as u32,
-            face.as_ptr(),
-        )
-    }
 }
 
 pub fn pick_folder(hwnd: HWND, title: &str) -> Option<String> {

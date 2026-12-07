@@ -1,38 +1,28 @@
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{HWND, MAX_PATH};
-use windows_sys::Win32::Graphics::Gdi::{
-    CreateFontW, GetDC, GetDeviceCaps, ReleaseDC, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
-    DEFAULT_CHARSET, DEFAULT_PITCH, FF_DONTCARE, FW_BOLD, FW_NORMAL, HFONT, LOGPIXELSY,
-    OUT_DEFAULT_PRECIS,
-};
+use trae_core::theme::Rgb;
+use trae_core::win32_ui::{from_wide, to_wide};
+use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::System::Com::{
     CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
-};
-use windows_sys::Win32::UI::Controls::{
-    LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW,
-    LVM_DELETEALLITEMS, LVM_DELETEITEM, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
-    LVM_SETITEMTEXTW, LVNI_SELECTED,
 };
 use windows_sys::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
     OPENFILENAMEW,
 };
+use windows_sys::Win32::UI::Controls::{
+    LVCFMT_LEFT, LVCF_FMT, LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVIF_TEXT, LVITEMW,
+    LVM_DELETEALLITEMS, LVM_DELETEITEM, LVM_GETNEXTITEM, LVM_INSERTCOLUMNW, LVM_INSERTITEMW,
+    LVM_SETBKCOLOR, LVM_SETITEMTEXTW, LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, LVNI_SELECTED,
+};
 use windows_sys::Win32::UI::Shell::{
     SHBrowseForFolderW, SHGetPathFromIDListW, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetWindowTextLengthW, GetWindowTextW, MessageBoxW, SendMessageW, SetWindowTextW,
+    AppendMenuW, CreatePopupMenu, DestroyMenu, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    MessageBoxW, SendMessageW, SetWindowTextW, TrackPopupMenu, MF_CHECKED, MF_STRING, MF_UNCHECKED,
+    TPM_LEFTALIGN, TPM_RETURNCMD, TPM_TOPALIGN,
 };
-
-pub fn to_wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-pub fn from_wide(buf: &[u16]) -> String {
-    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    String::from_utf16_lossy(&buf[..end])
-}
 
 pub fn set_text(hwnd: HWND, text: &str) {
     let w = to_wide(text);
@@ -59,35 +49,39 @@ pub fn msg_box(hwnd: HWND, title: &str, text: &str, flags: u32) -> i32 {
     unsafe { MessageBoxW(hwnd, wb.as_ptr(), wt.as_ptr(), flags) }
 }
 
-pub fn create_ui_font(pt_size: i32, bold: bool, face_name: &str) -> HFONT {
+pub fn show_popup_selector(
+    parent: HWND,
+    anchor: HWND,
+    items: &[&str],
+    selected: usize,
+) -> Option<usize> {
     unsafe {
-        let hdc = GetDC(null_mut());
-        let dpi = if hdc.is_null() {
-            96
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return None;
+        }
+        for (idx, item) in items.iter().enumerate() {
+            let w = to_wide(item);
+            let flags = MF_STRING | if idx == selected { MF_CHECKED } else { MF_UNCHECKED };
+            AppendMenuW(menu, flags, idx + 1, w.as_ptr());
+        }
+        let mut rc: RECT = std::mem::zeroed();
+        GetWindowRect(anchor, &mut rc);
+        let cmd = TrackPopupMenu(
+            menu,
+            TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD,
+            rc.left,
+            rc.bottom + 2,
+            0,
+            parent,
+            null(),
+        );
+        DestroyMenu(menu);
+        if cmd > 0 {
+            Some((cmd as usize) - 1)
         } else {
-            let y = GetDeviceCaps(hdc, LOGPIXELSY as i32);
-            ReleaseDC(null_mut(), hdc);
-            if y > 0 { y } else { 96 }
-        };
-        let height = -(pt_size * dpi / 72);
-        let weight = if bold { FW_BOLD } else { FW_NORMAL };
-        let face = to_wide(face_name);
-        CreateFontW(
-            height,
-            0,
-            0,
-            0,
-            weight as i32,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            OUT_DEFAULT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32,
-            CLEARTYPE_QUALITY as u32,
-            (DEFAULT_PITCH | FF_DONTCARE) as u32,
-            face.as_ptr(),
-        )
+            None
+        }
     }
 }
 
@@ -110,7 +104,7 @@ pub fn pick_folder(hwnd: HWND, title: &str) -> Option<String> {
             CoUninitialize();
             return None;
         }
-        let mut path_buf = vec![0u16; MAX_PATH as usize + 4];
+        let mut path_buf = vec![0u16; 1024];
         let ok = SHGetPathFromIDListW(pidl, path_buf.as_mut_ptr());
         CoTaskMemFree(pidl as *const c_void);
         CoUninitialize();
@@ -193,6 +187,16 @@ pub fn save_file_dialog(
         }
     }
     None
+}
+
+pub unsafe fn lv_apply_palette(lv: HWND, bg: Rgb, fg: Rgb, is_dark: bool) {
+    let cr_bg = bg.colorref() as isize;
+    let cr_fg = fg.colorref() as isize;
+    SendMessageW(lv, LVM_SETBKCOLOR, 0, cr_bg);
+    SendMessageW(lv, LVM_SETTEXTBKCOLOR, 0, cr_bg);
+    SendMessageW(lv, LVM_SETTEXTCOLOR, 0, cr_fg);
+    trae_core::win32_ui::apply_control_theme(lv, is_dark);
+    windows_sys::Win32::Graphics::Gdi::InvalidateRect(lv, null(), 1);
 }
 
 pub unsafe fn lv_insert_column(lv: HWND, index: i32, text: &str, width: i32) {

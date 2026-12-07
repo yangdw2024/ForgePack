@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "trae-core"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "anyhow",
  "brotli",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "trae-stub"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -355,16 +355,18 @@ dependencies = [
 
 [[package]]
 name = "trae-studio"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "anyhow",
+ "serde",
+ "serde_json",
  "trae-core",
  "windows-sys",
 ]
 
 [[package]]
 name = "traecc"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "anyhow",
  "clap",
