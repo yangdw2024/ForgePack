@@ -1,8 +1,28 @@
 # ForgePack v3.1.0
 
+[![CI](https://github.com/yangdw2024/ForgePack/actions/workflows/ci.yml/badge.svg)](https://github.com/yangdw2024/ForgePack/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24932715.svg)](https://doi.org/10.5281/zenodo.24932715)
+[![PyPI](https://img.shields.io/pypi/v/forgepack)](https://pypi.org/project/forgepack/)
+[![npm](https://img.shields.io/npm/v/@yangdw2024/forgepack)](https://www.npmjs.com/package/@yangdw2024/forgepack)
+[![Discussions](https://img.shields.io/github/discussions/yangdw2024/ForgePack)](https://github.com/yangdw2024/ForgePack/discussions)
 
 A fast, native Rust Windows installer builder compatible with Inno Setup (`.iss`) scripts — supporting both **ultra-small single-file `.exe` installers** and **constant-RAM multi-volume spanning (`DiskSpanning=yes`) for tens of GBs of data**.
+
+> Have feedback, feature requests, or Windows deployment questions? Join **[GitHub Discussions](https://github.com/yangdw2024/ForgePack/discussions)** or open an **[Issue](https://github.com/yangdw2024/ForgePack/issues)**.
+
+## At-a-Glance Comparison
+
+| Capability / Measured Metric | ForgePack v3.1.0 (Rust + Win32) | Inno Setup 7 (`ISCC.exe`) | PyInstaller (`--onefile`) |
+| :--- | :--- | :--- | :--- |
+| **Target Use Case** | Dedicated single-file & multi-volume app installers | Mature Windows installer builder | Python runtime self-extractor |
+| **Minimal Overhead** (`Tier 0` / hello) | **714,586 B** (~0.68 MiB) | 2,089,156 B (~1.99 MiB) | 8,502,529 B (~8.11 MiB, minimal script) |
+| **500 MiB Solid Build** (`brotli/4` vs `lzma2/fast`) | **2.51 s** (**200.69 MiB**) | 11.06 s (202.05 MiB) | N/A (not an app installer; 4 GB PE limit) |
+| **5.0 GiB Multi-Volume** (`1.5G` span, `store` vs `none`) | **407.6 s** build / **519.9 s** install | 515.2 s build / 663.2 s install | Unsupported (>4 GB PE limit) |
+| **Multi-GB Uninstall** (`5.0 GiB` cleanup) | **160.0 ms** (`store`) / **224.2 ms** (`zlib/1`) | 953.0 ms (`none`) / 1,396.2 ms (`zip/1`) | No uninstaller / Add-Remove entry |
+| **Streaming RAM (`DiskSpanning=yes`)** | **~64 KB constant** | Low-memory disk spanning | Extracts into `%TEMP%\_MEI` at launch |
+| **`.iss` Script Compatibility** | Core sections + constants + CLI + GUI | Full `.iss` + `[Code]` Pascal Script | N/A (`.spec` / Python CLI) |
+
+![ForgePack Studio v3.1 Win32 GUI](assets/forge-studio.png)
 
 ## Features
 
