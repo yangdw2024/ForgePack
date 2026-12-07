@@ -8,6 +8,8 @@
 
 A fast, native Rust Windows installer builder compatible with Inno Setup (`.iss`) scripts — supporting both **ultra-small single-file `.exe` installers** and **constant-RAM multi-volume spanning (`DiskSpanning=yes`) for tens of GBs of data**.
 
+![ForgePack CLI Demo](docs/media/demo.gif)
+
 > Have feedback, feature requests, or Windows deployment questions? Join **[GitHub Discussions](https://github.com/yangdw2024/ForgePack/discussions)** or open an **[Issue](https://github.com/yangdw2024/ForgePack/issues)**.
 
 ## At-a-Glance Comparison
