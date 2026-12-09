@@ -8,6 +8,7 @@ use trae_core::{InstallerBuilder, IssParser};
 #[command(
     name = "forgecc",
     about = "ForgePack Native Command-Line Compiler v3.1",
+    version = env!("CARGO_PKG_VERSION"),
     disable_version_flag = true
 )]
 struct Cli {
@@ -65,6 +66,10 @@ struct Cli {
     /// Verbose mode
     #[arg(short = 'V', long = "verbose")]
     verbose: bool,
+
+    /// Print version
+    #[arg(long = "version", action = clap::ArgAction::Version)]
+    _version: (),
 }
 
 fn main() {
@@ -81,7 +86,7 @@ fn run(cli: Cli) -> Result<()> {
     }
 
     if !cli.quiet {
-        println!("ForgePack Native Compiler v3.1 (Rust)");
+        println!("ForgePack Native Compiler v{} (Rust)", env!("CARGO_PKG_VERSION"));
         println!("Compiling script: {}", cli.script.display());
     }
 

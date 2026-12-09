@@ -10,7 +10,7 @@ pub mod theme;
 pub mod win32_ui;
 
 pub use archive::{
-    extract_solid_archive, extract_solid_archive_with_method, pack_solid_archive,
+    extract_solid_archive, extract_solid_archive_with_method, is_safe_uninstall_registry_subkey, sanitize_relative_path, pack_solid_archive,
     pack_solid_archive_with_method, MultiVolumeReader, VolumeSliceWriter,
 };
 pub use builder::{
@@ -299,5 +299,14 @@ Name: "{group}\MyApp"; Filename: "{app}\main.exe"; Parameters: "--mode=fast"
         assert_eq!(reparsed.setup.setup_theme, "tokyo-night");
         assert_eq!(reparsed.setup.setup_accent, "emerald");
         assert_eq!(reparsed.setup.setup_font, "scientific-arial");
+    }
+
+    #[test]
+    fn test_uninstall_registry_subkey_and_rel_path_safety() {
+        assert!(is_safe_uninstall_registry_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MyApp"));
+        assert!(!is_safe_uninstall_registry_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run"));
+        assert!(!is_safe_uninstall_registry_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\..\Run"));
+        assert!(sanitize_relative_path(r"..\evil.dll").is_err());
+        assert!(sanitize_relative_path(r"C:\evil.dll").is_err());
     }
 }

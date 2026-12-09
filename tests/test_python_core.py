@@ -47,5 +47,21 @@ class TestPythonCore(unittest.TestCase):
             self.assertTrue(os.path.isfile(out_zip))
 
 
+
+    def test_extract_from_custom_blocks_zip_slip(self):
+        import struct
+        with tempfile.TemporaryDirectory() as tmp:
+            arc = os.path.join(tmp, "evil.bin")
+            comp = Compressor("zlib")
+            payload = b"owned"
+            import zlib
+            cdata = zlib.compress(payload)
+            pbytes = b"..\\evil.txt"
+            idx = struct.pack("<I", len(pbytes)) + pbytes + struct.pack("<QQQ", 0, len(cdata), len(payload))
+            with open(arc, "wb") as f:
+                f.write(struct.pack("<II", len(idx), len(cdata)) + idx + cdata)
+            with self.assertRaises(ValueError):
+                comp.extract_from_custom(arc, os.path.join(tmp, "sub"))
+
 if __name__ == "__main__":
     unittest.main()

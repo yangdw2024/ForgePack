@@ -134,8 +134,14 @@ class Compressor:
         
         os.makedirs(extract_dir, exist_ok=True)
         
+        real_base = os.path.realpath(extract_dir)
         for entry in file_index:
-            extract_path = os.path.join(extract_dir, entry['path'])
+            raw_rel = entry['path']
+            if os.path.isabs(raw_rel) or ':' in raw_rel:
+                raise ValueError(f"Unsafe archive entry path: {raw_rel}")
+            extract_path = os.path.realpath(os.path.join(real_base, raw_rel))
+            if os.path.commonpath([real_base, extract_path]) != real_base or extract_path == real_base:
+                raise ValueError(f"Unsafe archive entry path: {raw_rel}")
             os.makedirs(os.path.dirname(extract_path), exist_ok=True)
             
             offset = entry['offset']

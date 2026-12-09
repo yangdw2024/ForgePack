@@ -1,6 +1,6 @@
 {
   "name": "@yangdw2024/forgepack",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "ForgePack - Fast native Rust Windows installer builder (.iss compatible) for ultra-small single-file & multi-10GB spanning packages",
   "bin": {
     "forgecc": "bin/forgecc.js",

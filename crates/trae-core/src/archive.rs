@@ -516,7 +516,15 @@ fn path_to_slash_string(path: &Path) -> String {
         .join("/")
 }
 
-fn sanitize_relative_path(rel: &str) -> Result<PathBuf> {
+pub fn is_safe_uninstall_registry_subkey(subkey: &str) -> bool {
+    let norm = subkey.trim().replace('/', "\\");
+    let prefix = "software\\microsoft\\windows\\currentversion\\uninstall\\";
+    if norm.len() <= prefix.len() || !norm[..prefix.len()].eq_ignore_ascii_case(prefix) { return false; }
+    let leaf = norm[prefix.len()..].trim_end_matches('\\');
+    !leaf.is_empty() && !leaf.contains('\\') && leaf != "." && leaf != ".."
+}
+
+pub fn sanitize_relative_path(rel: &str) -> Result<PathBuf> {
     let mut out = PathBuf::new();
     for seg in rel.split(['/', '\\']) {
         if seg.is_empty() || seg == "." {

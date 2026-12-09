@@ -77,19 +77,21 @@ pub fn run_stage2(install_dir: &Path, orig_unins_exe: &Path, silent: bool) -> Re
 
     if let Some(ref manifest) = manifest_opt {
         for rel_file in &manifest.installed_files {
-            let p = install_dir.join(rel_file);
-            if p.is_file() {
-                let _ = fs::remove_file(&p);
+            if let Ok(clean_rel) = trae_core::sanitize_relative_path(rel_file) {
+                let p = install_dir.join(clean_rel);
+                if p.is_file() { let _ = fs::remove_file(&p); }
             }
         }
         for sc in &manifest.shortcuts {
             let p = Path::new(sc);
-            if p.is_file() {
+            if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("lnk")) && p.is_file() {
                 let _ = fs::remove_file(p);
             }
         }
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let _ = hkcu.delete_subkey_all(&manifest.registry_subkey);
+        if trae_core::is_safe_uninstall_registry_subkey(&manifest.registry_subkey) {
+            let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+            let _ = hkcu.delete_subkey_all(&manifest.registry_subkey);
+        }
     }
 
     if orig_unins_exe.is_file() {
