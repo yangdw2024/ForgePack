@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "ForgePack lightweight Win32 installer runtime stub for single-file and spanned setup executables."
 
 [[bin]]
 name = "forge-stub"
@@ -12,6 +15,6 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 serde_json.workspace = true
-trae-core = { path = "../trae-core", default-features = false, features = ["win32-ui"] }
+trae-core = { path = "../trae-core", version = "3.1.2", default-features = false, features = ["win32-ui"] }
 windows-sys.workspace = true
 winreg.workspace = true

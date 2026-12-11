@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "ForgePack core engine: .iss Inno Setup parser, Zstd/LZMA2 archive builder, multi-volume spanning, and PE resource injection."
 
 [features]
 default = ["compress", "pe-inject"]

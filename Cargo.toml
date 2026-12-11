@@ -10,8 +10,10 @@ members = [
 [workspace.package]
 version = "3.1.2"
 edition = "2021"
-authors = ["Trae"]
+authors = ["ForgePack Contributors"]
 license = "MIT"
+repository = "https://github.com/yangdw2024/ForgePack"
+homepage = "https://yangdw2024.github.io/ForgePack/"
 
 [workspace.dependencies]
 anyhow = "1.0.104"

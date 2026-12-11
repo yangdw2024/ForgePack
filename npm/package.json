@@ -6,8 +6,12 @@
     "forgecc": "bin/forgecc.js",
     "forge-studio": "bin/forge-studio.js"
   },
-  "os": ["win32"],
-  "cpu": ["x64"],
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
   "keywords": [
     "forgepack",
     "installer",

@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "ForgePack CLI compiler (forgecc) for compiling .iss scripts into ultra-compact Windows installers."
 
 [[bin]]
 name = "forgecc"
@@ -12,4 +15,4 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-trae-core = { path = "../trae-core" }
+trae-core = { path = "../trae-core", version = "3.1.2" }
