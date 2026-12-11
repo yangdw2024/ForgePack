@@ -5,6 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/forgepack)](https://pypi.org/project/forgepack/)
 [![npm](https://img.shields.io/npm/v/@yangdw2024/forgepack)](https://www.npmjs.com/package/@yangdw2024/forgepack)
 [![Discussions](https://img.shields.io/github/discussions/yangdw2024/ForgePack)](https://github.com/yangdw2024/ForgePack/discussions)
+[![Release](https://img.shields.io/github/v/release/yangdw2024/ForgePack?style=flat-square&color=2563eb&label=Release)](https://github.com/yangdw2024/ForgePack/releases) [![Website](https://img.shields.io/badge/Website-Live_Portal-2563eb?style=flat-square&logo=githubpages&logoColor=white)](https://yangdw2024.github.io/ForgePack/) [![License](https://img.shields.io/github/license/yangdw2024/ForgePack?style=flat-square)](LICENSE) [![Platform](https://img.shields.io/badge/platform-Windows-475569?style=flat-square)](https://yangdw2024.github.io/ForgePack/)
 
 A fast, native Rust Windows installer builder compatible with Inno Setup (`.iss`) scripts — supporting both **ultra-small single-file `.exe` installers** and **constant-RAM multi-volume spanning (`DiskSpanning=yes`) for tens of GBs of data**.
 
@@ -122,3 +123,10 @@ python benchmarks/benchmark_suite.py --large --work-dir <path-with-20GB-free>
 ## License
 
 MIT
+
+---
+
+## Governance & Resources
+
+- **Interactive Website**: [https://yangdw2024.github.io/ForgePack/](https://yangdw2024.github.io/ForgePack/)
+- **Trust & Policies**: [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
